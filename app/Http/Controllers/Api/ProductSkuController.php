@@ -46,7 +46,7 @@ public function show(Product $product)
 {
     // 1. Cargar relaciones principales (❌ QUITAMOS 'octogons' de aquí)
     $product->load([
-        'category',
+        'category.parent',
         'brand',
         'tags',
         'empaques',
@@ -82,7 +82,10 @@ public function show(Product $product)
     });
 
     // 4. Devuelve el producto
-    return response()->json($product);
+        return response()->json([
+        'data' => $product,
+        'category_breadcrumb' => $product->category ? $product->category->getBreadcrumb() : [],
+    ]);
 }
 public function update(Request $request, $productId, ProductSku $sku)
 {
