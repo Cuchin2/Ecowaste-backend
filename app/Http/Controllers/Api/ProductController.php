@@ -514,6 +514,8 @@ private function generateSkuName(Product $product, ColorFlavor $colorFlavor, Siz
 /* Por Categoría para tienda SHOP */
 public function shop(Request $request)
 {
+    $category = null;
+    $categoryBreadcrumb = []; // ✅ NUEVO
     $query = Product::query()
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
         ->with([
@@ -537,6 +539,8 @@ public function shop(Request $request)
         if ($category) {
             $categoryIds = $this->getCategoryIdsWithDescendants($category);
             $query->whereIn('category_id', $categoryIds);
+            // ✅ NUEVO: construir el breadcrumb jerárquico
+            $categoryBreadcrumb = $this->getCategoryBreadcrumb($category);
         } else {
             return response()->json([
                 'data' => [],
@@ -574,6 +578,7 @@ public function shop(Request $request)
         'data'          => $formatted,
         'total'         => $formatted->count(),
         'category_name' => $category->name ?? null,
+        'category_breadcrumb' => $categoryBreadcrumb, // ✅ NUEVO
     ]);
 }
 

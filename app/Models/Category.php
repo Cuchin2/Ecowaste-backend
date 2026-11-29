@@ -43,4 +43,23 @@ class Category extends Model
     {
         return $query->whereNull('parent_id');
     }
+    /**
+     * Construye la cadena de ancestros desde la raíz hasta la categoría actual.
+     * Ejemplo: [["label" => "Abarrotes", "slug" => "abarrotes"], ["label" => "Lácteos", "slug" => "lacteos"]]
+     */
+    private function getCategoryBreadcrumb(Category $category): array
+    {
+        $chain = [];
+        $current = $category;
+
+        while ($current) {
+            array_unshift($chain, [
+                'label' => $current->name,
+                'slug'  => $current->slug,
+            ]);
+            $current = $current->parent;
+        }
+
+        return $chain;
+    }
 }
