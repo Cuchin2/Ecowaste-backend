@@ -540,7 +540,7 @@ public function shop(Request $request)
             $categoryIds = $this->getCategoryIdsWithDescendants($category);
             $query->whereIn('category_id', $categoryIds);
             // ✅ NUEVO: construir el breadcrumb jerárquico
-            $categoryBreadcrumb = $this->getCategoryBreadcrumb($category);
+            $categoryBreadcrumb = $category->getBreadcrumb();
         } else {
             return response()->json([
                 'data' => [],

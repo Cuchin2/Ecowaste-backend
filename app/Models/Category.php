@@ -47,10 +47,10 @@ class Category extends Model
      * Construye la cadena de ancestros desde la raíz hasta la categoría actual.
      * Ejemplo: [["label" => "Abarrotes", "slug" => "abarrotes"], ["label" => "Lácteos", "slug" => "lacteos"]]
      */
-    private function getCategoryBreadcrumb(Category $category): array
+    public function getBreadcrumb(): array
     {
         $chain = [];
-        $current = $category;
+        $current = $this;
 
         while ($current) {
             array_unshift($chain, [
