@@ -53,10 +53,10 @@ private function format(Product $product): array
             'slug' => $product->category?->slug,
         ],
         
-        // ✅ Agregados SQL (ya vienen calculados por la query)
+        // ✅ PRECIOS CALCULADOS CON LÓGICA DE OFERTA
         'has_offer'         => (bool) $product->has_offer,
-        'min_price'         => $product->skus_min_sell_price,
-        'max_price'         => $product->skus_max_sell_price,
+        'min_price'         => $product->min_price, // ← Cambiado de skus_min_sell_price
+        'max_price'         => $product->max_price, // ← Cambiado de skus_max_sell_price
         'sku_count'         => $product->skus_count,
     ];
 }
@@ -543,14 +543,17 @@ public function shop(Request $request)
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
         ->with([
             'category:id,name,slug',
-            'brand:id,name,order', // ✅ Agregado 'order' para el orderBy de la relación
+            'brand:id,name,order',
         ])
         ->withExists([
-            'skus as has_offer' => fn($q) => $q->where('offer', true)
+            'skus as has_offer' => fn($q) => $q->where('offer', true)->where('semaphore', true)
         ])
-        ->withMin('skus', 'sell_price')
-        ->withMax('skus', 'sell_price')
         ->withCount('skus')
+        
+        // ✅ REEMPLAZA withMin y withMax por esto:
+        ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as min_price')
+        ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as max_price')
+        
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
