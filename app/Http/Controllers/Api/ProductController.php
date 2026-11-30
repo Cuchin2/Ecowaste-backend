@@ -575,7 +575,23 @@ public function shop(Request $request)
             ], 404);
         }
     }
-
+   // 🟢 NUEVO: Determinar qué categorías mostrar en el sidebar del frontend
+    $availableCategories = collect();
+    
+    if (!$request->has('categoria')) {
+        // Escenario 1: Sin filtro, mostrar Nivel 1 (padre nulo)
+        $availableCategories = Category::whereNull('parent_id')
+            ->select('id', 'name', 'slug', 'parent_id')
+            ->orderBy('name')
+            ->get();
+    } else {
+        // Escenario 2 y 3: Mostrar hijas de las categorías actualmente seleccionadas
+        $parentIds = $categories->pluck('id')->toArray();
+        $availableCategories = Category::whereIn('parent_id', $parentIds)
+            ->select('id', 'name', 'slug', 'parent_id')
+            ->orderBy('name')
+            ->get();
+    }
     // 🔎 Búsqueda (usando el scope del modelo)
     if ($request->has('search')) {
         $query->search($request->input('search')); // ✅ Una sola línea
@@ -583,19 +599,9 @@ public function shop(Request $request)
 
     // 📊 Ordenamiento
     $order = $request->input('order', '');
-    switch ($order) {
-        case 'asc':
-            $query->orderBy('name', 'asc');
-            break;
-        case 'desc':
-            $query->orderBy('name', 'desc');
-            break;
-        case 'price':
-            $query->orderBy('sell_price', 'asc');
-            break;
-        default:
-            break;
-    }
+    if ($order === 'asc') $query->orderBy('name', 'asc');
+    elseif ($order === 'desc') $query->orderBy('name', 'desc');
+    elseif ($order === 'price') $query->orderBy('sell_price', 'asc');
 
     $products = $query->get();
     $formatted = $products->map(fn($p) => $this->format($p));
@@ -605,6 +611,12 @@ public function shop(Request $request)
         'total'         => $formatted->count(),
         'category_name' => $category->name ?? null,
         'category_breadcrumb' => $categoryBreadcrumb, // ✅ NUEVO
+        'available_categories' => $availableCategories->map(fn($c) => [
+            'id' => $c->id,
+            'name' => $c->name,
+            'slug' => $c->slug,
+            'parent_id' => $c->parent_id,
+        ]), // 🟢 Enviamos la estructura para que el frontend haga el conteo
     ]);
 }
 
