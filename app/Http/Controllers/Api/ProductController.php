@@ -558,15 +558,35 @@ public function shop(Request $request)
         ->orderBy('order')
         ->orderBy('name');
 
-    // 🔍 Filtro por categoría
+    // 🔍 Filtro por categoría (Soporta string o array de slugs para el sidebar)
     if ($request->has('categoria')) {
-        $categorySlug = $request->input('categoria');
-        $category = Category::where('slug', $categorySlug)->first();
-        if ($category) {
-            $categoryIds = $this->getCategoryIdsWithDescendants($category);
-            $query->whereIn('category_id', $categoryIds);
-            // ✅ NUEVO: construir el breadcrumb jerárquico
-            $categoryBreadcrumb = $category->getBreadcrumb();
+        // 1. Aseguramos que siempre sea un array, incluso si el frontend envía un solo string
+        $categorySlugs = (array) $request->input('categoria'); 
+        
+        // 2. Obtenemos TODAS las categorías que coincidan con los slugs (ahora es plural)
+        $categories = Category::whereIn('slug', $categorySlugs)->get();
+
+        if ($categories->isNotEmpty()) {
+            $allCategoryIds = [];
+            
+            foreach ($categories as $cat) {
+                // Obtenemos los IDs de la categoría y sus descendientes
+                $descendantIds = $this->getCategoryIdsWithDescendants($cat);
+                $allCategoryIds = array_merge($allCategoryIds, $descendantIds);
+                
+                // Construimos el breadcrumb basado en la primera categoría seleccionada
+                if (empty($categoryBreadcrumb)) {
+                    $categoryBreadcrumb = $cat->getBreadcrumb();
+                }
+            }
+            
+            // Eliminamos duplicados y aplicamos el filtro a la query
+            $allCategoryIds = array_unique($allCategoryIds);
+            $query->whereIn('category_id', $allCategoryIds);
+            
+            // Asignamos la primera categoría a la variable singular $category 
+            // para mantener la compatibilidad con tu return final ('category_name')
+            $category = $categories->first();
         } else {
             return response()->json([
                 'data' => [],
