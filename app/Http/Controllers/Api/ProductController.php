@@ -133,7 +133,30 @@ public function show(Product $product)
         $colorFlavor->pivot->load(['ingredients', 'aptitudes', 'traces', 'octogons']);
     });
 
-    return response()->json($this->format($product));
+        return response()->json([
+        'id'              => $product->id,
+        'name'            => $product->name,
+        'slug'            => $product->slug,
+        'description'     => $product->description,
+        'state'           => $product->state,
+        'category_id'     => $product->category_id,
+        'brand_id'        => $product->brand_id,
+        'code'            => $product->code,
+        'sell_price'      => $product->sell_price,
+        
+        // URLs de imágenes (el frontend ya está preparado para leer 'image' o 'image_url')
+        'image'           => $this->imageUrl($product->image),
+        'img_nutrition'   => $this->imageUrl($product->img_nutrition),
+        
+        // Todas las relaciones cargadas
+        'category'        => $product->category,
+        'brand'           => $product->brand,
+        'tags'            => $product->tags,
+        'empaques'        => $product->empaques,
+        'sizes'           => $product->sizes,
+        'color_flavors'   => $product->colorFlavors, // Se serializará con pivot completo
+        'skus'            => $product->skus,
+    ]);
 }
 
     public function update(Request $request, Product $product)
