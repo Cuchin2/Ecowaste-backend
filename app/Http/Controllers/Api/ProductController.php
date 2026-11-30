@@ -41,7 +41,7 @@ private function format(Product $product): array
         'sell_price'        => $product->sell_price,
         
         // URLs de imagen (ya transformadas)
-        'image'         => $product->image,
+        'image_url'         => $product->image,
         'img_nutrition_url' => $product->img_nutrition,
         
         // Relaciones (solo lo necesario)
@@ -145,7 +145,7 @@ public function show(Product $product)
         'sell_price'      => $product->sell_price,
         
         // URLs de imágenes (el frontend ya está preparado para leer 'image' o 'image_url')
-        'image'           => $this->imageUrl($product->image),
+        'image_url'           => $this->imageUrl($product->image),
         'img_nutrition'   => $this->imageUrl($product->img_nutrition),
         
         // Todas las relaciones cargadas
