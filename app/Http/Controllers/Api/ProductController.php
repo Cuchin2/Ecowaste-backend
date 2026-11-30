@@ -145,8 +145,8 @@ public function show(Product $product)
         'sell_price'      => $product->sell_price,
         
         // URLs de imágenes (el frontend ya está preparado para leer 'image' o 'image_url')
-        'image_url'           => $this->imageUrl($product->image),
-        'img_nutrition'   => $this->imageUrl($product->img_nutrition),
+        'image_url'           => $product->image,
+        'img_nutrition'   => $product->img_nutrition,
         
         // Todas las relaciones cargadas
         'category'        => $product->category,
