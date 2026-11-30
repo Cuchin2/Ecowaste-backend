@@ -41,7 +41,7 @@ private function format(Product $product): array
         'sell_price'        => $product->sell_price,
         
         // URLs de imagen (ya transformadas)
-        'image_url'         => $product->image,
+        'image'         => $product->image,
         'img_nutrition_url' => $product->img_nutrition,
         
         // Relaciones (solo lo necesario)
