@@ -534,11 +534,11 @@ private function generateSkuName(Product $product, ColorFlavor $colorFlavor, Siz
 }
 
 /* Por Categoría para tienda SHOP */
-/* Por Categoría para tienda SHOP */
 public function shop(Request $request)
 {
     $category = null;
-    $categoryBreadcrumb = []; // ✅ NUEVO
+    $categoryBreadcrumb = [];
+    
     $query = Product::query()
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
         ->with([
@@ -549,43 +549,31 @@ public function shop(Request $request)
             'skus as has_offer' => fn($q) => $q->where('offer', true)->where('semaphore', true)
         ])
         ->withCount('skus')
-        
-        // ✅ REEMPLAZA withMin y withMax por esto:
         ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as min_price')
         ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as max_price')
-        
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
 
-    // 🔍 Filtro por categoría (Soporta string o array de slugs para el sidebar)
+    // 🔍 Filtro por categoría
     if ($request->has('categoria')) {
-        // 1. Aseguramos que siempre sea un array, incluso si el frontend envía un solo string
-        $categorySlugs = (array) $request->input('categoria'); 
-        
-        // 2. Obtenemos TODAS las categorías que coincidan con los slugs (ahora es plural)
+        $categorySlugs = (array) $request->input('categoria');
         $categories = Category::whereIn('slug', $categorySlugs)->get();
 
         if ($categories->isNotEmpty()) {
             $allCategoryIds = [];
             
             foreach ($categories as $cat) {
-                // Obtenemos los IDs de la categoría y sus descendientes
                 $descendantIds = $this->getCategoryIdsWithDescendants($cat);
                 $allCategoryIds = array_merge($allCategoryIds, $descendantIds);
                 
-                // Construimos el breadcrumb basado en la primera categoría seleccionada
                 if (empty($categoryBreadcrumb)) {
                     $categoryBreadcrumb = $cat->getBreadcrumb();
                 }
             }
             
-            // Eliminamos duplicados y aplicamos el filtro a la query
             $allCategoryIds = array_unique($allCategoryIds);
             $query->whereIn('category_id', $allCategoryIds);
-            
-            // Asignamos la primera categoría a la variable singular $category 
-            // para mantener la compatibilidad con tu return final ('category_name')
             $category = $categories->first();
         } else {
             return response()->json([
@@ -595,26 +583,26 @@ public function shop(Request $request)
             ], 404);
         }
     }
-   // 🟢 NUEVO: Determinar qué categorías mostrar en el sidebar del frontend
+
+    // 🟢 Categorías disponibles para el sidebar
     $availableCategories = collect();
-    
+
     if (!$request->has('categoria')) {
-        // Escenario 1: Sin filtro, mostrar Nivel 1 (padre nulo)
         $availableCategories = Category::whereNull('parent_id')
-            ->select('id', 'name', 'slug', 'parent_id')
+            ->select('id', 'name', 'slug', 'parent_id', 'level')
             ->orderBy('name')
             ->get();
     } else {
-        // Escenario 2 y 3: Mostrar hijas de las categorías actualmente seleccionadas
         $parentIds = $categories->pluck('id')->toArray();
         $availableCategories = Category::whereIn('parent_id', $parentIds)
-            ->select('id', 'name', 'slug', 'parent_id')
+            ->select('id', 'name', 'slug', 'parent_id', 'level')
             ->orderBy('name')
             ->get();
     }
-    // 🔎 Búsqueda (usando el scope del modelo)
+
+    // 🔎 Búsqueda
     if ($request->has('search')) {
-        $query->search($request->input('search')); // ✅ Una sola línea
+        $query->search($request->input('search'));
     }
 
     // 📊 Ordenamiento
@@ -626,17 +614,29 @@ public function shop(Request $request)
     $products = $query->get();
     $formatted = $products->map(fn($p) => $this->format($p));
 
+    // ✅ Conteo de productos por categoría (incluyendo descendientes)
+    // ⚠️ Esto hace N consultas (una por categoría). Si tienes muchas categorías,
+    // considera la versión optimizada con selectRaw que te doy abajo.
+    $availableCategories = $availableCategories->map(function ($cat) {
+        $descendantIds = $this->getCategoryIdsWithDescendants($cat);
+        $count = Product::whereIn('category_id', $descendantIds)
+            ->where('state', 'public')
+            ->count();
+        return [
+            'id'        => $cat->id,
+            'name'      => $cat->name,
+            'slug'      => $cat->slug,
+            'parent_id' => $cat->parent_id,
+            'count'     => $count,
+        ];
+    });
+
     return response()->json([
-        'data'          => $formatted,
-        'total'         => $formatted->count(),
-        'category_name' => $category->name ?? null,
-        'category_breadcrumb' => $categoryBreadcrumb, // ✅ NUEVO
-        'available_categories' => $availableCategories->map(fn($c) => [
-            'id' => $c->id,
-            'name' => $c->name,
-            'slug' => $c->slug,
-            'parent_id' => $c->parent_id,
-        ]), // 🟢 Enviamos la estructura para que el frontend haga el conteo
+        'data'                  => $formatted,
+        'total'                 => $formatted->count(),
+        'category_name'         => $category->name ?? null,
+        'category_breadcrumb'   => $categoryBreadcrumb,
+        'available_categories'  => $availableCategories,
     ]);
 }
 
