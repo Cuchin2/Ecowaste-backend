@@ -619,25 +619,14 @@ public function shop(Request $request)
         ->toArray();
 
     // ✅ Cargar TODAS las categorías con sus hijos de una sola vez (eager loading)
-    $allCategories = Category::with('children.children') // Carga hijos y nietos
-        ->select('id', 'name', 'slug', 'parent_id', 'level')
-        ->orderBy('name')
+// ✅ all_categories MINIMIZADO: solo lo necesario para el árbol jerárquico en el frontend
+    $allCategories = Category::select('id', 'slug', 'parent_id')
         ->get()
-        ->map(function ($cat) use ($productCounts) {
-            $descendantIds = $this->getCategoryIdsWithDescendants($cat);
-            $count = 0;
-            foreach ($descendantIds as $descId) {
-                $count += ($productCounts[$descId] ?? 0);
-            }
-            return [
-                'id'        => $cat->id,
-                'name'      => $cat->name,
-                'slug'      => $cat->slug,
-                'parent_id' => $cat->parent_id,
-                'level'     => $cat->level,
-                'count'     => $count,
-            ];
-        });
+        ->map(fn($cat) => [
+            'id'        => $cat->id,
+            'slug'      => $cat->slug,
+            'parent_id' => $cat->parent_id,
+        ]);
 
     // ✅ Derivar available_categories filtrando all_categories (sin consultas extra)
     if (!$request->has('categoria')) {
