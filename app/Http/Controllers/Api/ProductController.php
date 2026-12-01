@@ -590,74 +590,67 @@ public function shop(Request $request)
     }
 
     // ============================================================
-    // 3. CATEGORÍAS DISPONIBLES PARA EL SIDEBAR
-    // ============================================================
-    if (!$request->has('categoria')) {
-        // Sin filtro → mostrar categorías raíz (nivel 0)
-        $availableCategories = Category::whereNull('parent_id')
-            ->select('id', 'name', 'slug', 'parent_id', 'level')
-            ->orderBy('name')
-            ->get();
-    } else {
-        // Con filtro → mostrar hijas directas de las categorías seleccionadas
-        $parentIds = $categories->pluck('id')->toArray();
-        $availableCategories = Category::whereIn('parent_id', $parentIds)
-            ->select('id', 'name', 'slug', 'parent_id', 'level')
-            ->orderBy('name')
-            ->get();
-    }
-
-    // ============================================================
-    // 4. BÚSQUEDA Y ORDENAMIENTO
+    // 3. BÚSQUEDA Y ORDENAMIENTO
     // ============================================================
     if ($request->has('search')) {
         $query->search($request->input('search'));
     }
 
     $order = $request->input('order', '');
-    if ($order === 'asc')    $query->orderBy('name', 'asc');
+    if ($order === 'asc')      $query->orderBy('name', 'asc');
     elseif ($order === 'desc') $query->orderBy('name', 'desc');
     elseif ($order === 'price') $query->orderBy('sell_price', 'asc');
 
     // ============================================================
-    // 5. EJECUTAR QUERY DE PRODUCTOS
+    // 4. EJECUTAR QUERY DE PRODUCTOS
     // ============================================================
     $products  = $query->get();
     $formatted = $products->map(fn($p) => $this->format($p));
 
     // ============================================================
-    // 6. ✅ CONTEO OPTIMIZADO DE CATEGORÍAS (2 consultas SQL totales)
+    // 5. ✅ CONTEO OPTIMIZADO (1 sola consulta SQL + 1 solo mapeo)
     // ============================================================
-    // Consulta #1: Obtener conteo de productos por category_id (todos los públicos)
+    
+    // Consulta única: conteo de productos por categoría
     $productCounts = Product::selectRaw('category_id, COUNT(*) as count')
         ->where('state', 'public')
         ->groupBy('category_id')
         ->pluck('count', 'category_id')
         ->toArray();
-    // Resultado ejemplo: [99 => 4, 93 => 7, 97 => 5, ...]
 
-    // Mapear cada categoría disponible sumando el conteo de sus descendientes
-    $availableCategories = $availableCategories->map(function ($cat) use ($productCounts) {
-        // Obtener IDs de la categoría + todos sus descendientes
-        $descendantIds = $this->getCategoryIdsWithDescendants($cat);
+    // ✅ Cargar TODAS las categorías con sus hijos de una sola vez (eager loading)
+    $allCategories = Category::with('children.children') // Carga hijos y nietos
+        ->select('id', 'name', 'slug', 'parent_id', 'level')
+        ->orderBy('name')
+        ->get()
+        ->map(function ($cat) use ($productCounts) {
+            $descendantIds = $this->getCategoryIdsWithDescendants($cat);
+            $count = 0;
+            foreach ($descendantIds as $descId) {
+                $count += ($productCounts[$descId] ?? 0);
+            }
+            return [
+                'id'        => $cat->id,
+                'name'      => $cat->name,
+                'slug'      => $cat->slug,
+                'parent_id' => $cat->parent_id,
+                'level'     => $cat->level,
+                'count'     => $count,
+            ];
+        });
 
-        // Sumar conteos de todos los IDs relacionados (sin hacer queries adicionales)
-        $count = 0;
-        foreach ($descendantIds as $descId) {
-            $count += ($productCounts[$descId] ?? 0);
-        }
-
-        return [
-            'id'        => $cat->id,
-            'name'      => $cat->name,
-            'slug'      => $cat->slug,
-            'parent_id' => $cat->parent_id,
-            'count'     => $count,
-        ];
-    });
+    // ✅ Derivar available_categories filtrando all_categories (sin consultas extra)
+    if (!$request->has('categoria')) {
+        // Sin filtro → solo categorías raíz (nivel 0)
+        $availableCategories = $allCategories->filter(fn($cat) => $cat['level'] === 0)->values();
+    } else {
+        // Con filtro → hijas directas de las categorías seleccionadas
+        $parentIds = $categories->pluck('id')->toArray();
+        $availableCategories = $allCategories->filter(fn($cat) => in_array($cat['parent_id'], $parentIds))->values();
+    }
 
     // ============================================================
-    // 7. RESPUESTA FINAL
+    // 6. RESPUESTA FINAL
     // ============================================================
     return response()->json([
         'data'                 => $formatted,
@@ -665,6 +658,7 @@ public function shop(Request $request)
         'category_name'        => $category->name ?? null,
         'category_breadcrumb'  => $categoryBreadcrumb,
         'available_categories' => $availableCategories,
+        'all_categories'       => $allCategories,
     ]);
 }
 
