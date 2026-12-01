@@ -608,35 +608,68 @@ public function shop(Request $request)
     $formatted = $products->map(fn($p) => $this->format($p));
 
     // ============================================================
-    // 5. ✅ CONTEO OPTIMIZADO (1 sola consulta SQL + 1 solo mapeo)
+    // 5. ✅ CONTEO OPTIMIZADO (1 consulta de conteo + 1 consulta de categorías)
     // ============================================================
-    
-    // Consulta única: conteo de productos por categoría
+
+    // Consulta #1: conteo de productos públicos por category_id
     $productCounts = Product::selectRaw('category_id, COUNT(*) as count')
         ->where('state', 'public')
         ->groupBy('category_id')
         ->pluck('count', 'category_id')
         ->toArray();
 
-    // ✅ Cargar TODAS las categorías con sus hijos de una sola vez (eager loading)
-// ✅ all_categories MINIMIZADO: solo lo necesario para el árbol jerárquico en el frontend
-    $allCategories = Category::select('id', 'slug', 'parent_id')
-        ->get()
+    // Consulta #2: TODAS las categorías con sus hijos/nietos (eager loading)
+    $allCategoriesRaw = Category::with('children.children')
+        ->select('id', 'name', 'slug', 'parent_id', 'level')
+        ->orderBy('name')
+        ->get();
+
+    // Helper interno: calcula el conteo de una categoría incluyendo descendientes
+    $countWithDescendants = function ($cat) use ($productCounts) {
+        $ids = $this->getCategoryIdsWithDescendants($cat);
+        $count = 0;
+        foreach ($ids as $id) {
+            $count += ($productCounts[$id] ?? 0);
+        }
+        return $count;
+    };
+
+    // ✅ available_categories: con name y count (para el SIDEBAR)
+    if (!$request->has('categoria')) {
+        // Sin filtro → solo categorías raíz (nivel 0)
+        $availableCategories = $allCategoriesRaw
+            ->where('level', 0)
+            ->map(fn($cat) => [
+                'id'        => $cat->id,
+                'name'      => $cat->name,
+                'slug'      => $cat->slug,
+                'parent_id' => $cat->parent_id,
+                'count'     => $countWithDescendants($cat),
+            ])
+            ->values();
+    } else {
+        // Con filtro → hijas directas de las categorías seleccionadas
+        $parentIds = $categories->pluck('id')->toArray();
+        $availableCategories = $allCategoriesRaw
+            ->filter(fn($cat) => in_array($cat->parent_id, $parentIds))
+            ->map(fn($cat) => [
+                'id'        => $cat->id,
+                'name'      => $cat->name,
+                'slug'      => $cat->slug,
+                'parent_id' => $cat->parent_id,
+                'count'     => $countWithDescendants($cat),
+            ])
+            ->values();
+    }
+
+    // ✅ all_categories: MINIMIZADO (solo árbol jerárquico para el frontend)
+    $allCategories = $allCategoriesRaw
         ->map(fn($cat) => [
             'id'        => $cat->id,
             'slug'      => $cat->slug,
             'parent_id' => $cat->parent_id,
-        ]);
-
-    // ✅ Derivar available_categories filtrando all_categories (sin consultas extra)
-    if (!$request->has('categoria')) {
-        // Sin filtro → solo categorías raíz (nivel 0)
-        $availableCategories = $allCategories->filter(fn($cat) => $cat['level'] === 0)->values();
-    } else {
-        // Con filtro → hijas directas de las categorías seleccionadas
-        $parentIds = $categories->pluck('id')->toArray();
-        $availableCategories = $allCategories->filter(fn($cat) => in_array($cat['parent_id'], $parentIds))->values();
-    }
+        ])
+        ->values();
 
     // ============================================================
     // 6. RESPUESTA FINAL
