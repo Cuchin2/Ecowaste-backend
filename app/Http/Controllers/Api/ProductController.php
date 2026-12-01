@@ -538,7 +538,10 @@ public function shop(Request $request)
 {
     $category = null;
     $categoryBreadcrumb = [];
-    
+
+    // ============================================================
+    // 1. QUERY PRINCIPAL DE PRODUCTOS
+    // ============================================================
     $query = Product::query()
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
         ->with([
@@ -555,44 +558,48 @@ public function shop(Request $request)
         ->orderBy('order')
         ->orderBy('name');
 
-    // 🔍 Filtro por categoría
+    // ============================================================
+    // 2. FILTRO POR CATEGORÍA (soporta string o array)
+    // ============================================================
     if ($request->has('categoria')) {
         $categorySlugs = (array) $request->input('categoria');
         $categories = Category::whereIn('slug', $categorySlugs)->get();
 
         if ($categories->isNotEmpty()) {
             $allCategoryIds = [];
-            
+
             foreach ($categories as $cat) {
                 $descendantIds = $this->getCategoryIdsWithDescendants($cat);
                 $allCategoryIds = array_merge($allCategoryIds, $descendantIds);
-                
+
                 if (empty($categoryBreadcrumb)) {
                     $categoryBreadcrumb = $cat->getBreadcrumb();
                 }
             }
-            
+
             $allCategoryIds = array_unique($allCategoryIds);
             $query->whereIn('category_id', $allCategoryIds);
             $category = $categories->first();
         } else {
             return response()->json([
-                'data' => [],
-                'total' => 0,
+                'data'    => [],
+                'total'   => 0,
                 'message' => 'Categoría no encontrada',
             ], 404);
         }
     }
 
-    // 🟢 Categorías disponibles para el sidebar
-    $availableCategories = collect();
-
+    // ============================================================
+    // 3. CATEGORÍAS DISPONIBLES PARA EL SIDEBAR
+    // ============================================================
     if (!$request->has('categoria')) {
+        // Sin filtro → mostrar categorías raíz (nivel 0)
         $availableCategories = Category::whereNull('parent_id')
             ->select('id', 'name', 'slug', 'parent_id', 'level')
             ->orderBy('name')
             ->get();
     } else {
+        // Con filtro → mostrar hijas directas de las categorías seleccionadas
         $parentIds = $categories->pluck('id')->toArray();
         $availableCategories = Category::whereIn('parent_id', $parentIds)
             ->select('id', 'name', 'slug', 'parent_id', 'level')
@@ -600,28 +607,46 @@ public function shop(Request $request)
             ->get();
     }
 
-    // 🔎 Búsqueda
+    // ============================================================
+    // 4. BÚSQUEDA Y ORDENAMIENTO
+    // ============================================================
     if ($request->has('search')) {
         $query->search($request->input('search'));
     }
 
-    // 📊 Ordenamiento
     $order = $request->input('order', '');
-    if ($order === 'asc') $query->orderBy('name', 'asc');
+    if ($order === 'asc')    $query->orderBy('name', 'asc');
     elseif ($order === 'desc') $query->orderBy('name', 'desc');
     elseif ($order === 'price') $query->orderBy('sell_price', 'asc');
 
-    $products = $query->get();
+    // ============================================================
+    // 5. EJECUTAR QUERY DE PRODUCTOS
+    // ============================================================
+    $products  = $query->get();
     $formatted = $products->map(fn($p) => $this->format($p));
 
-    // ✅ Conteo de productos por categoría (incluyendo descendientes)
-    // ⚠️ Esto hace N consultas (una por categoría). Si tienes muchas categorías,
-    // considera la versión optimizada con selectRaw que te doy abajo.
-    $availableCategories = $availableCategories->map(function ($cat) {
+    // ============================================================
+    // 6. ✅ CONTEO OPTIMIZADO DE CATEGORÍAS (2 consultas SQL totales)
+    // ============================================================
+    // Consulta #1: Obtener conteo de productos por category_id (todos los públicos)
+    $productCounts = Product::selectRaw('category_id, COUNT(*) as count')
+        ->where('state', 'public')
+        ->groupBy('category_id')
+        ->pluck('count', 'category_id')
+        ->toArray();
+    // Resultado ejemplo: [99 => 4, 93 => 7, 97 => 5, ...]
+
+    // Mapear cada categoría disponible sumando el conteo de sus descendientes
+    $availableCategories = $availableCategories->map(function ($cat) use ($productCounts) {
+        // Obtener IDs de la categoría + todos sus descendientes
         $descendantIds = $this->getCategoryIdsWithDescendants($cat);
-        $count = Product::whereIn('category_id', $descendantIds)
-            ->where('state', 'public')
-            ->count();
+
+        // Sumar conteos de todos los IDs relacionados (sin hacer queries adicionales)
+        $count = 0;
+        foreach ($descendantIds as $descId) {
+            $count += ($productCounts[$descId] ?? 0);
+        }
+
         return [
             'id'        => $cat->id,
             'name'      => $cat->name,
@@ -631,12 +656,15 @@ public function shop(Request $request)
         ];
     });
 
+    // ============================================================
+    // 7. RESPUESTA FINAL
+    // ============================================================
     return response()->json([
-        'data'                  => $formatted,
-        'total'                 => $formatted->count(),
-        'category_name'         => $category->name ?? null,
-        'category_breadcrumb'   => $categoryBreadcrumb,
-        'available_categories'  => $availableCategories,
+        'data'                 => $formatted,
+        'total'                => $formatted->count(),
+        'category_name'        => $category->name ?? null,
+        'category_breadcrumb'  => $categoryBreadcrumb,
+        'available_categories' => $availableCategories,
     ]);
 }
 
