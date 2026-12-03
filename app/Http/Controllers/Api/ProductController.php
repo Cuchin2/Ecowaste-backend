@@ -34,30 +34,25 @@ class ProductController extends Controller
  */
 private function format(Product $product): array
 {
+    // ✅ Parsear flavor_ids de string "1,3,5" a array [1, 3, 5]
+    $flavorIds = $product->flavor_ids
+        ? array_map('intval', explode(',', $product->flavor_ids))
+        : [];
+
     return [
         'id'                => $product->id,
         'name'              => $product->name,
         'slug'              => $product->slug,
         'sell_price'        => $product->sell_price,
-        
-        // URLs de imagen (ya transformadas)
         'image_url'         => $product->image,
         'img_nutrition_url' => $product->img_nutrition,
-        
-        // Relaciones (solo lo necesario)
-        'brand'             => [
-            'name' => $product->brand?->name,
-        ],
-        'category'          => [
-            'name' => $product->category?->name,
-            'slug' => $product->category?->slug,
-        ],
-        
-        // ✅ PRECIOS CALCULADOS CON LÓGICA DE OFERTA
+        'brand'             => ['name' => $product->brand?->name],
+        'category'          => ['name' => $product->category?->name, 'slug' => $product->category?->slug],
         'has_offer'         => (bool) $product->has_offer,
-        'min_price'         => $product->min_price, // ← Cambiado de skus_min_sell_price
-        'max_price'         => $product->max_price, // ← Cambiado de skus_max_sell_price
+        'min_price'         => $product->min_price,
+        'max_price'         => $product->max_price,
         'sku_count'         => $product->skus_count,
+        'flavor_ids'        => $flavorIds, // ✅ NUEVO
     ];
 }
     public function index(Request $request)
