@@ -34,9 +34,10 @@ class ProductController extends Controller
  */
 private function format(Product $product): array
 {
-    // ✅ Parsear flavor_ids de string "1,3,5" a array [1, 3, 5]
-    $flavorIds = $product->flavor_ids
-        ? array_map('intval', explode(',', $product->flavor_ids))
+    // ✅ Parsear flavor_ids de forma segura
+    $flavorIdsRaw = $product->flavor_ids ?? null;
+    $flavorIds = $flavorIdsRaw
+        ? array_map('intval', explode(',', $flavorIdsRaw))
         : [];
 
     return [
@@ -52,7 +53,7 @@ private function format(Product $product): array
         'min_price'         => $product->min_price,
         'max_price'         => $product->max_price,
         'sku_count'         => $product->skus_count,
-        'flavor_ids'        => $flavorIds, // ✅ NUEVO
+        'flavor_ids'        => $flavorIds,
     ];
 }
     public function index(Request $request)
@@ -549,6 +550,7 @@ public function shop(Request $request)
         ->withCount('skus')
         ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as min_price')
         ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as max_price')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as flavor_ids')
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
