@@ -35,10 +35,9 @@ class ProductController extends Controller
 private function format(Product $product): array
 {
     // ✅ Parsear flavor_ids de forma segura
-    $flavorIdsRaw = $product->flavor_ids ?? null;
-    $flavorIds = $flavorIdsRaw
-        ? array_map('intval', explode(',', $flavorIdsRaw))
-        : [];
+    $flavorIds = $product->flavor_ids
+            ? array_map('intval', explode(',', $product->flavor_ids))
+            : [];
 
     return [
         'id'                => $product->id,
@@ -667,7 +666,15 @@ public function shop(Request $request)
             'parent_id' => $cat->parent_id,
         ])
         ->values();
-
+    $availableFlavors = \DB::table('color_flavor as cf')
+        ->join('product_skus as ps', 'cf.id', '=', 'ps.color_flavor_id')
+        ->join('products as p', 'ps.product_id', '=', 'p.id')
+        ->where('p.state', 'public')
+        ->where('ps.semaphore', true)
+        ->select('cf.id', 'cf.name', 'cf.hex', 'cf.code', \DB::raw('COUNT(DISTINCT p.id) as count'))
+        ->groupBy('cf.id', 'cf.name', 'cf.hex', 'cf.code')
+        ->orderBy('cf.name')
+        ->get();
     // ============================================================
     // 6. RESPUESTA FINAL
     // ============================================================
@@ -678,6 +685,7 @@ public function shop(Request $request)
         'category_breadcrumb'  => $categoryBreadcrumb,
         'available_categories' => $availableCategories,
         'all_categories'       => $allCategories,
+        'available_flavors' => $availableFlavors,
     ]);
 }
 
