@@ -38,7 +38,13 @@ private function format(Product $product): array
     $flavorIds = $product->flavor_ids
             ? array_map('intval', explode(',', $product->flavor_ids))
             : [];
+    $empaqueIds = $product->empaque_ids
+        ? array_map('intval', explode(',', $product->empaque_ids))
+        : [];
 
+    $sizeIds = $product->size_ids
+        ? array_map('intval', explode(',', $product->size_ids))
+        : [];
     return [
         'id'                => $product->id,
         'name'              => $product->name,
@@ -53,6 +59,8 @@ private function format(Product $product): array
         'max_price'         => $product->max_price,
         'sku_count'         => $product->skus_count,
         'flavor_ids'        => $flavorIds,
+        'empaque_ids'       => $empaqueIds,
+        'size_ids'          => $sizeIds,
     ];
 }
     public function index(Request $request)
@@ -550,6 +558,9 @@ public function shop(Request $request)
         ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as min_price')
         ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as max_price')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as flavor_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT empaque_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1 AND empaque_id IS NOT NULL) as empaque_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT size_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as size_ids')
+        
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
@@ -672,9 +683,32 @@ public function shop(Request $request)
         ->groupBy('cf.id', 'cf.name', 'cf.hex', 'cf.code')
         ->orderBy('cf.name')
         ->get();
+    // ============================================================
+    // 7. EMPAQUES DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
+    // ============================================================
+    $availableEmpaques = \DB::table('empaques as e')
+        ->join('product_skus as ps', 'e.id', '=', 'ps.empaque_id')
+        ->whereIn('ps.product_id', $productIds)
+        ->where('ps.semaphore', true)
+        ->whereNotNull('ps.empaque_id')
+        ->select('e.id', 'e.name', 'e.code', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
+        ->groupBy('e.id', 'e.name', 'e.code')
+        ->orderBy('e.name')
+        ->get();
 
     // ============================================================
-    // 7. RESPUESTA FINAL
+    // 8. TAMAÑOS DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
+    // ============================================================
+    $availableSizes = \DB::table('sizes as s')
+        ->join('product_skus as ps', 's.id', '=', 'ps.size_id')
+        ->whereIn('ps.product_id', $productIds)
+        ->where('ps.semaphore', true)
+        ->select('s.id', 's.name', 's.code', 's.tipo_unidad', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
+        ->groupBy('s.id', 's.name', 's.code', 's.tipo_unidad')
+        ->orderBy('s.name')
+        ->get();
+    // ============================================================
+    // 9. RESPUESTA FINAL
     // ============================================================
     return response()->json([
         'data'                 => $formatted,
@@ -684,6 +718,8 @@ public function shop(Request $request)
         'available_categories' => $availableCategories,
         'all_categories'       => $allCategories,
         'available_flavors'    => $availableFlavors,
+        'available_empaques'   => $availableEmpaques,
+        'available_sizes'      => $availableSizes,
     ]);
 }
 
