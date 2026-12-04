@@ -555,7 +555,7 @@ public function shop(Request $request)
         ->orderBy('name');
 
     // ============================================================
-    // 2. FILTRO POR CATEGORÍA (soporta string o array)
+    // 2. FILTRO POR CATEGORÍA
     // ============================================================
     if ($request->has('categoria')) {
         $categorySlugs = (array) $request->input('categoria');
@@ -604,23 +604,19 @@ public function shop(Request $request)
     $formatted = $products->map(fn($p) => $this->format($p));
 
     // ============================================================
-    // 5. ✅ CONTEO OPTIMIZADO (1 consulta de conteo + 1 consulta de categorías)
+    // 5. CONTEO OPTIMIZADO DE CATEGORÍAS
     // ============================================================
-
-    // Consulta #1: conteo de productos públicos por category_id
     $productCounts = Product::selectRaw('category_id, COUNT(*) as count')
         ->where('state', 'public')
         ->groupBy('category_id')
         ->pluck('count', 'category_id')
         ->toArray();
 
-    // Consulta #2: TODAS las categorías con sus hijos/nietos (eager loading)
     $allCategoriesRaw = Category::with('children.children')
         ->select('id', 'name', 'slug', 'parent_id', 'level')
         ->orderBy('name')
         ->get();
 
-    // Helper interno: calcula el conteo de una categoría incluyendo descendientes
     $countWithDescendants = function ($cat) use ($productCounts) {
         $ids = $this->getCategoryIdsWithDescendants($cat);
         $count = 0;
@@ -630,9 +626,7 @@ public function shop(Request $request)
         return $count;
     };
 
-    // ✅ available_categories: con name y count (para el SIDEBAR)
     if (!$request->has('categoria')) {
-        // Sin filtro → solo categorías raíz (nivel 0)
         $availableCategories = $allCategoriesRaw
             ->where('level', 0)
             ->map(fn($cat) => [
@@ -644,7 +638,6 @@ public function shop(Request $request)
             ])
             ->values();
     } else {
-        // Con filtro → hijas directas de las categorías seleccionadas
         $parentIds = $categories->pluck('id')->toArray();
         $availableCategories = $allCategoriesRaw
             ->filter(fn($cat) => in_array($cat->parent_id, $parentIds))
@@ -658,7 +651,6 @@ public function shop(Request $request)
             ->values();
     }
 
-    // ✅ all_categories: MINIMIZADO (solo árbol jerárquico para el frontend)
     $allCategories = $allCategoriesRaw
         ->map(fn($cat) => [
             'id'        => $cat->id,
@@ -666,17 +658,23 @@ public function shop(Request $request)
             'parent_id' => $cat->parent_id,
         ])
         ->values();
+
+    // ============================================================
+    // 6. ✅ SABORES DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
+    // ============================================================
+    $productIds = $products->pluck('id')->toArray();
+
     $availableFlavors = \DB::table('color_flavor as cf')
         ->join('product_skus as ps', 'cf.id', '=', 'ps.color_flavor_id')
-        ->join('products as p', 'ps.product_id', '=', 'p.id')
-        ->where('p.state', 'public')
+        ->whereIn('ps.product_id', $productIds) // ✅ Solo productos del resultado
         ->where('ps.semaphore', true)
-        ->select('cf.id', 'cf.name', 'cf.hex', 'cf.code', \DB::raw('COUNT(DISTINCT p.id) as count'))
+        ->select('cf.id', 'cf.name', 'cf.hex', 'cf.code', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
         ->groupBy('cf.id', 'cf.name', 'cf.hex', 'cf.code')
         ->orderBy('cf.name')
         ->get();
+
     // ============================================================
-    // 6. RESPUESTA FINAL
+    // 7. RESPUESTA FINAL
     // ============================================================
     return response()->json([
         'data'                 => $formatted,
@@ -685,7 +683,7 @@ public function shop(Request $request)
         'category_breadcrumb'  => $categoryBreadcrumb,
         'available_categories' => $availableCategories,
         'all_categories'       => $allCategories,
-        'available_flavors' => $availableFlavors,
+        'available_flavors'    => $availableFlavors,
     ]);
 }
 
