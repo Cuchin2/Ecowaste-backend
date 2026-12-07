@@ -755,35 +755,22 @@ public function shop(Request $request)
 /* Productos más vendidos */
 public function mostSaled(Request $request)
 {
-    // 1. Definir cuántos productos traer (por defecto 8)
     $limit = $request->input('limit', 8);
 
-    // 2. Consulta usando subconsulta (Evita el error 1055 de MySQL)
     $topProducts = Product::select('products.*')
-        // Subconsulta que suma la cantidad para CADA producto individualmente
         ->selectRaw('(SELECT COALESCE(SUM(quantity), 0) FROM sale_order_details WHERE sale_order_details.product_id = products.id) as total_sold')
-        
-        // ⚠️ OPCIONAL PERO RECOMENDADO: Si tus órdenes tienen estado, filtra solo las completadas/pagadas
-        // Descomenta y ajusta 'status' y 'completed' según tu tabla sale_orders
-        // ->selectRaw('(SELECT COALESCE(SUM(sale_order_details.quantity), 0) FROM sale_order_details INNER JOIN sale_orders ON sale_order_details.sale_order_id = sale_orders.id WHERE sale_order_details.product_id = products.id AND sale_orders.status = "completed") as total_sold')
-
-        // Ordenamos de mayor a menor cantidad vendida
         ->orderByDesc('total_sold')
-        
-        // Limitamos los resultados
         ->limit($limit)
-        
-        // Cargamos las relaciones necesarias para tu método format()
-        ->with(['brand', 'category', 'skus'])
+        ->with(['brand', 'category', 'skus']) // ✅ Carga los SKUs en memoria
         ->get();
 
-    // 3. Formatear la respuesta
+    // ✅ Usar formatSimple en lugar de format
     $topProducts->transform(fn($p) => $this->formatSimple($p));
 
     return response()->json([
-        'data' => $topProducts,
-        'total' => $topProducts->count(),
-        'message' => 'Productos más vendidos obtenidos exitosamente'
+        'data'    => $topProducts,
+        'total'   => $topProducts->count(),
+        'message' => 'Productos más vendidos obtenidos exitosamente',
     ]);
 }
 /* Productos en Oferta Flash */
