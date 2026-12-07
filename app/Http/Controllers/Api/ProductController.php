@@ -63,6 +63,35 @@ private function format(Product $product): array
         'size_ids'          => $sizeIds,
     ];
 }
+/**
+ * Formato ligero para listados (mostSaled, flashOffers, etc.)
+ * Autocontenido: incluye sus propias subconsultas SQL
+ */
+private function formatSimple(Product $product): array
+{
+    // ✅ Calcular has_offer desde los SKUs cargados
+    $hasOffer = $product->skus->contains(fn($sku) => $sku->offer && $sku->semaphore);
+
+    // ✅ Calcular precio mínimo/máximo desde los SKUs (solo los activos)
+    $activeSkus = $product->skus->filter(fn($sku) => $sku->semaphore);
+    $minPrice = $activeSkus->min(fn($sku) => $sku->offer && $sku->offer_price > 0 ? $sku->offer_price : $sku->sell_price);
+    $maxPrice = $activeSkus->max(fn($sku) => $sku->offer && $sku->offer_price > 0 ? $sku->offer_price : $sku->sell_price);
+
+    return [
+        'id'                => $product->id,
+        'name'              => $product->name,
+        'slug'              => $product->slug,
+        'sell_price'        => $product->sell_price,
+        'image_url'         => $product->image,
+        'img_nutrition_url' => $product->img_nutrition,
+        'brand'             => ['name' => $product->brand?->name],
+        'category'          => ['name' => $product->category?->name, 'slug' => $product->category?->slug],
+        'has_offer'         => $hasOffer,
+        'min_price'         => $minPrice,
+        'max_price'         => $maxPrice,
+        'sku_count'         => $activeSkus->count(),
+    ];
+}
     public function index(Request $request)
     {
         $products = Product::with(['category', 'brand'])
@@ -749,7 +778,7 @@ public function mostSaled(Request $request)
         ->get();
 
     // 3. Formatear la respuesta
-    $topProducts->transform(fn($p) => $this->format($p));
+    $topProducts->transform(fn($p) => $this->formatSimple($p));
 
     return response()->json([
         'data' => $topProducts,
