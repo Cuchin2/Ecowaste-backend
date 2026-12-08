@@ -60,8 +60,10 @@ private function formatForShop(Product $product): array
 }
 private function parseIds(?string $idsString): array
 {
-    if (empty($idsString)) return [];
-    return array_map('intval', explode(',', $idsString));
+    if (empty($idsString) || $idsString === '0') return [];
+    
+    $ids = array_map('intval', explode(',', $idsString));
+    return array_values(array_filter($ids)); // Elimina ceros
 }
 
     public function index(Request $request)
@@ -561,7 +563,7 @@ public function shop(Request $request)
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as flavor_ids')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT empaque_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1 AND empaque_id IS NOT NULL) as empaque_ids')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT size_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as size_ids')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
@@ -732,7 +734,7 @@ public function mostSaled(Request $request)
     $topProducts = Product::select('products.*')
         ->selectRaw('(SELECT COALESCE(SUM(quantity), 0) FROM sale_order_details WHERE sale_order_details.product_id = products.id) as total_sold')
         ->selectRaw('(SELECT CASE WHEN EXISTS(SELECT 1 FROM product_skus WHERE product_skus.product_id = products.id AND offer = 1 AND semaphore = 1) THEN 1 ELSE 0 END) as has_offer')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
         ->orderByDesc('total_sold')
         ->limit($limit)
         ->with(['brand:id,name', 'category:id,name,slug'])
@@ -755,7 +757,7 @@ public function flashOffers(Request $request)
                  'products.image', 'products.img_nutrition', 'products.brand_id', 'products.category_id')
         ->with(['brand:id,name', 'category:id,name,slug'])
         ->selectRaw('(SELECT CASE WHEN EXISTS(SELECT 1 FROM product_skus WHERE product_skus.product_id = products.id AND offer = 1 AND semaphore = 1) THEN 1 ELSE 0 END) as has_offer')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
         ->orderBy('order')
         ->limit($limit)
         ->get();
