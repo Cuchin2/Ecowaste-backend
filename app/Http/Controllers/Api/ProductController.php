@@ -546,27 +546,20 @@ public function shop(Request $request)
     $categoryBreadcrumb = [];
 
     // ============================================================
-    // 1. QUERY PRINCIPAL DE PRODUCTOS
+    // 1. QUERY PRINCIPAL (Subconsultas optimizadas con índice)
     // ============================================================
-    // ✅ UNA SOLA subconsulta que trae TODOS los agregados
     $query = Product::query()
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
         ->with(['category:id,name,slug', 'brand:id,name,order'])
-        ->leftJoin(\DB::raw('(
-            SELECT 
-                product_id,
-                MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) as min_price,
-                MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) as max_price,
-                COUNT(*) as skus_count,
-                MAX(CASE WHEN offer = 1 AND semaphore = 1 THEN 1 ELSE 0 END) as has_offer,
-                GROUP_CONCAT(DISTINCT color_flavor_id) as flavor_ids,
-                GROUP_CONCAT(DISTINCT CASE WHEN empaque_id IS NOT NULL THEN empaque_id END) as empaque_ids,
-                GROUP_CONCAT(DISTINCT size_id) as size_ids,
-                GROUP_CONCAT(DISTINCT id) as sku_ids
-            FROM product_skus 
-            WHERE semaphore = 1 
-            GROUP BY product_id
-        ) as sku_agg'), 'products.id', '=', 'sku_agg.product_id')
+        // ✅ Estas subconsultas usan el índice idx_skus_product_semaphore (ultra rápidas)
+        ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as min_price')
+        ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as max_price')
+        ->selectRaw('(SELECT COUNT(*) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as skus_count')
+        ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND product_skus.semaphore = 1 THEN 1 ELSE 0 END) FROM product_skus WHERE product_skus.product_id = products.id) as has_offer')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as flavor_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.empaque_id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1 AND product_skus.empaque_id IS NOT NULL) as empaque_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.size_id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as size_ids')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
@@ -580,25 +573,18 @@ public function shop(Request $request)
 
         if ($categories->isNotEmpty()) {
             $allCategoryIds = [];
-
             foreach ($categories as $cat) {
                 $descendantIds = $this->getCategoryIdsWithDescendants($cat);
                 $allCategoryIds = array_merge($allCategoryIds, $descendantIds);
-
                 if (empty($categoryBreadcrumb)) {
                     $categoryBreadcrumb = $cat->getBreadcrumb();
                 }
             }
-
             $allCategoryIds = array_unique($allCategoryIds);
             $query->whereIn('category_id', $allCategoryIds);
             $category = $categories->first();
         } else {
-            return response()->json([
-                'data'    => [],
-                'total'   => 0,
-                'message' => 'Categoría no encontrada',
-            ], 404);
+            return response()->json(['data' => [], 'total' => 0, 'message' => 'Categoría no encontrada'], 404);
         }
     }
 
@@ -615,7 +601,7 @@ public function shop(Request $request)
     elseif ($order === 'price') $query->orderBy('sell_price', 'asc');
 
     // ============================================================
-    // 4. EJECUTAR QUERY DE PRODUCTOS
+    // 4. EJECUTAR QUERY
     // ============================================================
     $products = $query->get();
     $formatted = $products->map(fn($p) => $this->formatForShop($p));
@@ -644,75 +630,49 @@ public function shop(Request $request)
     };
 
     if (!$request->has('categoria')) {
-        $availableCategories = $allCategoriesRaw
-            ->where('level', 0)
-            ->map(fn($cat) => [
-                'id'        => $cat->id,
-                'name'      => $cat->name,
-                'slug'      => $cat->slug,
-                'parent_id' => $cat->parent_id,
-                'count'     => $countWithDescendants($cat),
-            ])
-            ->values();
+        $availableCategories = $allCategoriesRaw->where('level', 0)->map(fn($cat) => [
+            'id' => $cat->id, 'name' => $cat->name, 'slug' => $cat->slug,
+            'parent_id' => $cat->parent_id, 'count' => $countWithDescendants($cat),
+        ])->values();
     } else {
         $parentIds = $categories->pluck('id')->toArray();
-        $availableCategories = $allCategoriesRaw
-            ->filter(fn($cat) => in_array($cat->parent_id, $parentIds))
-            ->map(fn($cat) => [
-                'id'        => $cat->id,
-                'name'      => $cat->name,
-                'slug'      => $cat->slug,
-                'parent_id' => $cat->parent_id,
-                'count'     => $countWithDescendants($cat),
-            ])
-            ->values();
+        $availableCategories = $allCategoriesRaw->filter(fn($cat) => in_array($cat->parent_id, $parentIds))->map(fn($cat) => [
+            'id' => $cat->id, 'name' => $cat->name, 'slug' => $cat->slug,
+            'parent_id' => $cat->parent_id, 'count' => $countWithDescendants($cat),
+        ])->values();
     }
 
-    $allCategories = $allCategoriesRaw
-        ->map(fn($cat) => [
-            'id'        => $cat->id,
-            'slug'      => $cat->slug,
-            'parent_id' => $cat->parent_id,
-        ])
-        ->values();
+    $allCategories = $allCategoriesRaw->map(fn($cat) => [
+        'id' => $cat->id, 'slug' => $cat->slug, 'parent_id' => $cat->parent_id,
+    ])->values();
 
     // ============================================================
-    // 6. ✅ SABORES DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
+    // 6, 7, 8. SABORES, EMPAQUES Y TAMAÑOS DISPONIBLES
     // ============================================================
     $productIds = $products->pluck('id')->toArray();
 
     $availableFlavors = \DB::table('color_flavor as cf')
         ->join('product_skus as ps', 'cf.id', '=', 'ps.color_flavor_id')
-        ->whereIn('ps.product_id', $productIds) // ✅ Solo productos del resultado
-        ->where('ps.semaphore', true)
+        ->whereIn('ps.product_id', $productIds)
+        ->where('ps.semaphore', 1) // ✅ Usa 1 en vez de true para consistencia
         ->select('cf.id', 'cf.name', 'cf.hex', 'cf.code', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
-        ->groupBy('cf.id', 'cf.name', 'cf.hex', 'cf.code')
-        ->orderBy('cf.name')
-        ->get();
-    // ============================================================
-    // 7. EMPAQUES DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
-    // ============================================================
+        ->groupBy('cf.id', 'cf.name', 'cf.hex', 'cf.code')->orderBy('cf.name')->get();
+
     $availableEmpaques = \DB::table('empaques as e')
         ->join('product_skus as ps', 'e.id', '=', 'ps.empaque_id')
         ->whereIn('ps.product_id', $productIds)
-        ->where('ps.semaphore', true)
+        ->where('ps.semaphore', 1)
         ->whereNotNull('ps.empaque_id')
         ->select('e.id', 'e.name', 'e.code', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
-        ->groupBy('e.id', 'e.name', 'e.code')
-        ->orderBy('e.name')
-        ->get();
+        ->groupBy('e.id', 'e.name', 'e.code')->orderBy('e.name')->get();
 
-    // ============================================================
-    // 8. TAMAÑOS DISPONIBLES (FILTRADOS POR PRODUCTOS DEL RESULTADO)
-    // ============================================================
     $availableSizes = \DB::table('sizes as s')
         ->join('product_skus as ps', 's.id', '=', 'ps.size_id')
         ->whereIn('ps.product_id', $productIds)
-        ->where('ps.semaphore', true)
+        ->where('ps.semaphore', 1)
         ->select('s.id', 's.name', 's.code', 's.tipo_unidad', \DB::raw('COUNT(DISTINCT ps.product_id) as count'))
-        ->groupBy('s.id', 's.name', 's.code', 's.tipo_unidad')
-        ->orderBy('s.name')
-        ->get();
+        ->groupBy('s.id', 's.name', 's.code', 's.tipo_unidad')->orderBy('s.name')->get();
+
     // ============================================================
     // 9. RESPUESTA FINAL
     // ============================================================
