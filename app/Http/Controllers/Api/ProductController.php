@@ -548,22 +548,25 @@ public function shop(Request $request)
     // ============================================================
     // 1. QUERY PRINCIPAL DE PRODUCTOS
     // ============================================================
+    // ✅ UNA SOLA subconsulta que trae TODOS los agregados
     $query = Product::query()
         ->select('id', 'name', 'slug', 'sell_price', 'image', 'img_nutrition', 'brand_id', 'category_id')
-        ->with([
-            'category:id,name,slug',
-            'brand:id,name,order',
-        ])
-        ->withExists([
-            'skus as has_offer' => fn($q) => $q->where('offer', true)->where('semaphore', true)
-        ])
-        ->withCount('skus')
-        ->selectRaw('(SELECT MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as min_price')
-        ->selectRaw('(SELECT MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as max_price')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as flavor_ids')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT empaque_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1 AND empaque_id IS NOT NULL) as empaque_ids')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT size_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as size_ids')
-        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
+        ->with(['category:id,name,slug', 'brand:id,name,order'])
+        ->leftJoin(\DB::raw('(
+            SELECT 
+                product_id,
+                MIN(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) as min_price,
+                MAX(CASE WHEN offer = 1 AND offer_price > 0 THEN offer_price ELSE sell_price END) as max_price,
+                COUNT(*) as skus_count,
+                MAX(CASE WHEN offer = 1 AND semaphore = 1 THEN 1 ELSE 0 END) as has_offer,
+                GROUP_CONCAT(DISTINCT color_flavor_id) as flavor_ids,
+                GROUP_CONCAT(DISTINCT CASE WHEN empaque_id IS NOT NULL THEN empaque_id END) as empaque_ids,
+                GROUP_CONCAT(DISTINCT size_id) as size_ids,
+                GROUP_CONCAT(DISTINCT id) as sku_ids
+            FROM product_skus 
+            WHERE semaphore = 1 
+            GROUP BY product_id
+        ) as sku_agg'), 'products.id', '=', 'sku_agg.product_id')
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
@@ -731,7 +734,9 @@ public function mostSaled(Request $request)
 {
     $limit = $request->input('limit', 8);
 
-    $topProducts = Product::select('products.*')
+    $topProducts = Product::select('products.id', 'products.name', 'products.slug', 
+        'products.sell_price', 'products.image', 'products.img_nutrition', 
+        'products.brand_id', 'products.category_id')
         ->selectRaw('(SELECT COALESCE(SUM(quantity), 0) FROM sale_order_details WHERE sale_order_details.product_id = products.id) as total_sold')
         ->selectRaw('(SELECT CASE WHEN EXISTS(SELECT 1 FROM product_skus WHERE product_skus.product_id = products.id AND offer = 1 AND semaphore = 1) THEN 1 ELSE 0 END) as has_offer')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT product_skus.id) FROM product_skus WHERE product_skus.product_id = products.id AND product_skus.semaphore = 1) as sku_ids')
