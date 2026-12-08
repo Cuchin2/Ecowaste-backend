@@ -34,17 +34,6 @@ class ProductController extends Controller
  */
 private function format(Product $product): array
 {
-    // ✅ Parsear flavor_ids de forma segura
-    $flavorIds = $product->flavor_ids
-            ? array_map('intval', explode(',', $product->flavor_ids))
-            : [];
-    $empaqueIds = $product->empaque_ids
-        ? array_map('intval', explode(',', $product->empaque_ids))
-        : [];
-
-    $sizeIds = $product->size_ids
-        ? array_map('intval', explode(',', $product->size_ids))
-        : [];
     return [
         'id'                => $product->id,
         'name'              => $product->name,
@@ -54,44 +43,27 @@ private function format(Product $product): array
         'img_nutrition_url' => $product->img_nutrition,
         'brand'             => ['name' => $product->brand?->name],
         'category'          => ['name' => $product->category?->name, 'slug' => $product->category?->slug],
-        'has_offer'         => (bool) $product->has_offer,
-        'min_price'         => $product->min_price,
-        'max_price'         => $product->max_price,
-        'sku_count'         => $product->skus_count,
-        'flavor_ids'        => $flavorIds,
-        'empaque_ids'       => $empaqueIds,
-        'size_ids'          => $sizeIds,
+        'has_offer'         => (bool) ($product->has_offer ?? false),
+        'sku_ids'           => $this->parseIds($product->sku_ids ?? ''),
     ];
 }
-/**
- * Formato ligero para listados (mostSaled, flashOffers, etc.)
- * Autocontenido: incluye sus propias subconsultas SQL
- */
-private function formatSimple(Product $product): array
+private function formatForShop(Product $product): array
 {
-    // ✅ Calcular has_offer desde los SKUs cargados
-    $hasOffer = $product->skus->contains(fn($sku) => $sku->offer && $sku->semaphore);
-
-    // ✅ Calcular precio mínimo/máximo desde los SKUs (solo los activos)
-    $activeSkus = $product->skus->filter(fn($sku) => $sku->semaphore);
-    $minPrice = $activeSkus->min(fn($sku) => $sku->offer && $sku->offer_price > 0 ? $sku->offer_price : $sku->sell_price);
-    $maxPrice = $activeSkus->max(fn($sku) => $sku->offer && $sku->offer_price > 0 ? $sku->offer_price : $sku->sell_price);
-
-    return [
-        'id'                => $product->id,
-        'name'              => $product->name,
-        'slug'              => $product->slug,
-        'sell_price'        => $product->sell_price,
-        'image_url'         => $product->image,
-        'img_nutrition_url' => $product->img_nutrition,
-        'brand'             => ['name' => $product->brand?->name],
-        'category'          => ['name' => $product->category?->name, 'slug' => $product->category?->slug],
-        'has_offer'         => $hasOffer,
-        'min_price'         => $minPrice,
-        'max_price'         => $maxPrice,
-        'sku_count'         => $activeSkus->count(),
-    ];
+    return array_merge($this->format($product), [
+        'min_price'     => $product->min_price,
+        'max_price'     => $product->max_price,
+        'sku_count'     => $product->skus_count,
+        'flavor_ids'    => $this->parseIds($product->flavor_ids ?? ''),
+        'empaque_ids'   => $this->parseIds($product->empaque_ids ?? ''),
+        'size_ids'      => $this->parseIds($product->size_ids ?? ''),
+    ]);
 }
+private function parseIds(?string $idsString): array
+{
+    if (empty($idsString)) return [];
+    return array_map('intval', explode(',', $idsString));
+}
+
     public function index(Request $request)
     {
         $products = Product::with(['category', 'brand'])
@@ -589,7 +561,7 @@ public function shop(Request $request)
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT color_flavor_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as flavor_ids')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT empaque_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1 AND empaque_id IS NOT NULL) as empaque_ids')
         ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT size_id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as size_ids')
-        
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
         ->where('state', 'public')
         ->orderBy('order')
         ->orderBy('name');
@@ -640,8 +612,8 @@ public function shop(Request $request)
     // ============================================================
     // 4. EJECUTAR QUERY DE PRODUCTOS
     // ============================================================
-    $products  = $query->get();
-    $formatted = $products->map(fn($p) => $this->format($p));
+    $products = $query->get();
+    $formatted = $products->map(fn($p) => $this->formatForShop($p));
 
     // ============================================================
     // 5. CONTEO OPTIMIZADO DE CATEGORÍAS
@@ -759,16 +731,15 @@ public function mostSaled(Request $request)
 
     $topProducts = Product::select('products.*')
         ->selectRaw('(SELECT COALESCE(SUM(quantity), 0) FROM sale_order_details WHERE sale_order_details.product_id = products.id) as total_sold')
+        ->selectRaw('(SELECT CASE WHEN EXISTS(SELECT 1 FROM product_skus WHERE product_skus.product_id = products.id AND offer = 1 AND semaphore = 1) THEN 1 ELSE 0 END) as has_offer')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
         ->orderByDesc('total_sold')
         ->limit($limit)
-        ->with(['brand', 'category', 'skus']) // ✅ Carga los SKUs en memoria
+        ->with(['brand:id,name', 'category:id,name,slug'])
         ->get();
 
-    // ✅ Usar formatSimple en lugar de format
-    $topProducts->transform(fn($p) => $this->formatSimple($p));
-
     return response()->json([
-        'data'    => $topProducts,
+        'data'    => $topProducts->map(fn($p) => $this->format($p)), // ✅ Cambiado
         'total'   => $topProducts->count(),
         'message' => 'Productos más vendidos obtenidos exitosamente',
     ]);
@@ -779,31 +750,20 @@ public function flashOffers(Request $request)
     $limit = $request->input('limit', 10);
 
     $products = Product::where('state', 'public')
-        // 1. Filtra: Solo productos que tengan AL MENOS un SKU con offer = true
-        ->whereHas('skus', function ($query) {
-            $query->where('offer', true);
-        })
-        // 2. Eager Load: Trae SOLO los SKUs que tienen oferta, más marca y categoría
-        ->with([
-            'skus' => function ($query) {
-                $query->where('offer', true); // 👈 La clave: filtra la relación
-            },
-            'brand',
-            'category'
-        ])
-        // 3. Ordena por el atributo 'order'
+        ->whereHas('skus', fn($q) => $q->where('offer', true)->where('semaphore', true))
+        ->select('products.id', 'products.name', 'products.slug', 'products.sell_price', 
+                 'products.image', 'products.img_nutrition', 'products.brand_id', 'products.category_id')
+        ->with(['brand:id,name', 'category:id,name,slug'])
+        ->selectRaw('(SELECT CASE WHEN EXISTS(SELECT 1 FROM product_skus WHERE product_skus.product_id = products.id AND offer = 1 AND semaphore = 1) THEN 1 ELSE 0 END) as has_offer')
+        ->selectRaw('(SELECT GROUP_CONCAT(DISTINCT id) FROM product_skus WHERE product_skus.product_id = products.id AND semaphore = 1) as sku_ids')
         ->orderBy('order')
-        // 4. Limita la cantidad para el carrusel
         ->limit($limit)
         ->get();
 
-    // 5. Formatea la respuesta con tu método existente
-    $products->transform(fn($p) => $this->format($p));
-
     return response()->json([
-        'data' => $products,
-        'total' => $products->count(),
-        'message' => 'Ofertas flash obtenidas exitosamente'
+        'data'    => $products->map(fn($p) => $this->format($p)), // ✅ Cambiado
+        'total'   => $products->count(),
+        'message' => 'Ofertas flash obtenidas exitosamente',
     ]);
 }
 /**
