@@ -50,8 +50,9 @@ private function format(Product $product): array
 private function formatForShop(Product $product): array
 {
     return array_merge($this->format($product), [
-        'min_price'     => $product->min_price,
-        'max_price'     => $product->max_price,
+        // ✅ Fuerza la conversión a número (float). Si es null, se mantiene null.
+        'min_price'     => $product->min_price !== null ? (float) $product->min_price : null,
+        'max_price'     => $product->max_price !== null ? (float) $product->max_price : null,
         'sku_count'     => $product->skus_count,
         'flavor_ids'    => $this->parseIds($product->flavor_ids ?? ''),
         'empaque_ids'   => $this->parseIds($product->empaque_ids ?? ''),
