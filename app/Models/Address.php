@@ -14,11 +14,24 @@ class Address extends Model
         'reference',
         'is_default',
         'verified',
+        // 👇 NUEVOS CAMPOS DE UBICACIÓN
+        'country',
+        'country_code',
+        'state',
+        'state_id',
+        'city',
+        'city_id',
+        'district',
+        'district_id',
     ];
 
     protected $casts = [
         'is_default' => 'boolean',
         'verified' => 'boolean',
+        'state_id' => 'integer',
+        'city_id' => 'integer',
+        'district_id' => 'integer',
+
     ];
 
     public function user(): BelongsTo

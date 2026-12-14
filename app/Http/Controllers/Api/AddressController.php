@@ -29,6 +29,15 @@ class AddressController extends Controller
             'name' => 'required|string|max:255',
             'address' => 'required|string',
             'reference' => 'nullable|string',
+            // 👇 Validación de ubicación (todos opcionales)
+            'country' => 'nullable|string',
+            'country_code' => 'nullable|string|max:10',
+            'state' => 'nullable|string',
+            'state_id' => 'nullable|integer',
+            'city' => 'nullable|string',
+            'city_id' => 'nullable|integer',
+            'district' => 'nullable|string',
+            'district_id' => 'nullable|integer',
         ]);
 
         $user = Auth::user();
@@ -42,6 +51,15 @@ class AddressController extends Controller
             'reference' => $validated['reference'] ?? null,
             'is_default' => $isDefault,
             'verified' => false, // por defecto no verificada
+            // 👇 Asignamos los nuevos campos
+            'country' => $validated['country'] ?? null,
+            'country_code' => $validated['country_code'] ?? null,
+            'state' => $validated['state'] ?? null,
+            'state_id' => $validated['state_id'] ?? null,
+            'city' => $validated['city'] ?? null,
+            'city_id' => $validated['city_id'] ?? null,
+            'district' => $validated['district'] ?? null,
+            'district_id' => $validated['district_id'] ?? null,
         ]);
 
         return response()->json($address, 201);
@@ -58,6 +76,15 @@ class AddressController extends Controller
             'name' => 'required|string|max:255',
             'address' => 'required|string',
             'reference' => 'nullable|string',
+            // 👇 Validación de ubicación (todos opcionales)
+            'country' => 'nullable|string',
+            'country_code' => 'nullable|string|max:10',
+            'state' => 'nullable|string',
+            'state_id' => 'nullable|integer',
+            'city' => 'nullable|string',
+            'city_id' => 'nullable|integer',
+            'district' => 'nullable|string',
+            'district_id' => 'nullable|integer',
         ]);
 
         $address->update($validated);
