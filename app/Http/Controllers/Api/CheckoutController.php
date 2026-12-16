@@ -70,7 +70,7 @@ class CheckoutController extends Controller
                     [
                     'name' => $request->name,
                     'last_name' => $request->last_name,
-                    'phone' => $request->phone2,
+                    'phone' => $request->phone,
                     'country' => $request->country,
                     'country_code' => $request->countryCode,
                     'address' => $request->address,
