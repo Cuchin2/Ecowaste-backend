@@ -124,17 +124,18 @@ public function current()
                 'showShippingAddress' => (bool) $order->delivery,
                 'name2' => $order->deliveryOrder->name ?? '',
                 'last_name2' => $order->deliveryOrder->last_name ?? '',
+                'phone2' => $order->deliveryOrder->phone ?? '',       // 👈 AGREGADO: Teléfono de envío
                 'address2' => $order->deliveryOrder->address ?? '',
                 'reference2' => $order->deliveryOrder->reference ?? '',
             ],
             'billingLocation' => [
-                'countryCode' => $order->country_code, // 👈 DEVOLVER CÓDIGO/ID
+                'countryCode' => $order->country_code,
                 'country' => $order->country,
-                'stateId' => $order->state_id,         // 👈 DEVOLVER ID
+                'stateId' => $order->state_id,         
                 'state' => $order->state,
-                'cityId' => $order->city_id,           // 👈 DEVOLVER ID
+                'cityId' => $order->city_id,           
                 'city' => $order->city,
-                'districtId' => $order->district_id,   // 👈 DEVOLVER ID
+                'districtId' => $order->district_id,   
                 'district' => $order->district,
                 'postalCode' => $order->zip_code ?? '',
             ],
@@ -147,7 +148,7 @@ public function current()
                 'city' => $order->deliveryOrder->city,
                 'districtId' => $order->deliveryOrder->district_id,
                 'district' => $order->deliveryOrder->district,
-                'postalCode' => '',
+                'postalCode' => $order->deliveryOrder->zip_code ?? '', // 👈 ACTUALIZADO: Código postal de envío
             ] : null,
         ]
     ]);
