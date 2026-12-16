@@ -13,6 +13,7 @@ class DeliveryOrder extends Model
         'name',
         'last_name',
         'address',
+        'phone',  
         'reference',
         'country',
         'country_code', // 👈 NUEVO

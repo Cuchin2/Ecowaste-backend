@@ -50,6 +50,7 @@ class CheckoutController extends Controller
                     [
                         'name' => $request->name2,
                         'last_name' => $request->last_name2,
+                        'phone' => $request->phone2,
                         'country' => $request->country2,
                         'country_code' => $request->countryCode2, // 👈
                         'address' => $request->address2,
@@ -69,6 +70,7 @@ class CheckoutController extends Controller
                     [
                     'name' => $request->name,
                     'last_name' => $request->last_name,
+                    'phone' => $request->phone2,
                     'country' => $request->country,
                     'country_code' => $request->countryCode,
                     'address' => $request->address,

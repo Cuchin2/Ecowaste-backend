@@ -50,6 +50,7 @@ class CheckoutRequest extends FormRequest
             // --- DATOS DE ENVÍO (Condicionales: solo si 'otra' == 'true') ---
             'name2'      => 'nullable|required_if:otra,true|string|max:255',
             'last_name2' => 'nullable|required_if:otra,true|string|max:255',
+            'phone2'     => 'nullable|required_if:otra,true|string|min:9|max:15', // 👈 AGREGADO
             'address2'   => 'nullable|required_if:otra,true|string|max:255',
             'reference2' => 'nullable|string|max:255', // Este siempre es opcional
             'country2'   => 'nullable|required_if:otra,true|string',
