@@ -56,6 +56,7 @@ class CheckoutRequest extends FormRequest
             'state2'     => 'nullable|required_if:otra,true|string',
             'city2'      => 'nullable|required_if:otra,true|string',
             'district2'  => 'nullable|required_if:otra,true|string',
+            'zip_code2'  => 'nullable|required_if:otra,true|string|max:20', 
         ];
     }
 
@@ -80,6 +81,7 @@ class CheckoutRequest extends FormRequest
             'address2.required_if' => 'La dirección de envío es obligatoria.',
             'city2.required_if' => 'La ciudad de envío es obligatoria.',
             'district2.required_if' => 'El distrito de envío es obligatorio.',
+            'zip_code2.required_if'  => 'El código postal es obligatorio', 
         ];
     }
 }

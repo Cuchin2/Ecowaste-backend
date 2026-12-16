@@ -22,6 +22,7 @@ class DeliveryOrder extends Model
         'state_id',     // 👈 NUEVO
         'district',
         'district_id',  // 👈 NUEVO
+        'zip_code', // 👈 AGREGADO: Para guardar el código postal de envío
         // Otros atributos que desees agregar
     ];
     public function saleOrder(): BelongsTo

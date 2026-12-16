@@ -60,6 +60,7 @@ class CheckoutController extends Controller
                         'state_id' => $request->stateId2,         // 👈
                         'district' => $request->district2,
                         'district_id' => $request->districtId2,   // 👈
+                        'zip_code' => $request->zip_code2, // 👈 Aquí mapeas el dato que viene del frontend
                     ]
                 );
             } else {
@@ -78,6 +79,7 @@ class CheckoutController extends Controller
                     'state_id' => $request->stateId,
                     'district' => $request->district,
                     'district_id' => $request->districtId,
+                    'zip_code' => $request->zip_code, // 👈 Aquí mapeas el dato que viene del frontend
                     ]
                 );
             }
