@@ -23,6 +23,7 @@ class Address extends Model
         'city_id',
         'district',
         'district_id',
+        'zip_code', // 👈 AGREGADO: Para guardar el código postal
     ];
 
     protected $casts = [

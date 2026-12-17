@@ -38,6 +38,7 @@ class AddressController extends Controller
             'city_id' => 'nullable|integer',
             'district' => 'nullable|string',
             'district_id' => 'nullable|integer',
+            'zip_code' => 'nullable|string',
         ]);
 
         $user = Auth::user();
@@ -60,6 +61,7 @@ class AddressController extends Controller
             'city_id' => $validated['city_id'] ?? null,
             'district' => $validated['district'] ?? null,
             'district_id' => $validated['district_id'] ?? null,
+            'zip_code' => $request->postal_code ?? null,
         ]);
 
         return response()->json($address, 201);
@@ -85,6 +87,7 @@ class AddressController extends Controller
             'city_id' => 'nullable|integer',
             'district' => 'nullable|string',
             'district_id' => 'nullable|integer',
+            'zip_code' => 'nullable|string',
         ]);
 
         $address->update($validated);
