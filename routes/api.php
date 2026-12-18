@@ -46,7 +46,7 @@ Route::middleware(['auth:sanctum'])->get('/user', function (Request $request) {
 });
 
 /**
- * SOCIALITE: GOOGLE LOGIN
+ * SOCIALITE: GOOGLE LOGIN 2
  * Estas rutas deben ir en `web.php`, pero si insistes en dejarlas en `api.php`, debes forzar la sesión.
  */
 Route::middleware(['web'])->group(function () {
