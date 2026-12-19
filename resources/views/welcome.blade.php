@@ -18,7 +18,7 @@
     </head>
     <body>
         <div id="app">
-            <app></app>
+            <app>hola estoy en mi pagina de ecowaste</app>
         </div>
     </body>
 </html> -->
