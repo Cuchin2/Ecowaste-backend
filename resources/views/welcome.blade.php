@@ -20,5 +20,6 @@
         <div id="app">
             <app>hola estoy en mi pagina de ecowaste</app>
         </div>
+        <p>Hola Soy Ecowaste</p>
     </body>
 </html> -->
