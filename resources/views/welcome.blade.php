@@ -3,21 +3,16 @@
     <head>
         <meta charset="utf-8">
         {{-- <meta name="viewport" content="width=device-width, initial-scale=1"> --}}
-        <link rel="icon" href="{{ asset('') }}" type="image/x-icon">
+            <link rel="shortcut icon" href="/assets/favicon.ico" type="image/x-icon">
+        {{--  <link rel="icon" href="{{ asset('favicon.ico') }}" type="image/x-icon"> --}}
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-        <title>Yangali</title>
+        <title>Comunidad Ecowaste</title>
 
-
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
-
-
-    <script type="module" crossorigin src="/assets/index-cy2Fh-17.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D-ttTpSp.css">
+    <script type="module" crossorigin src="/assets/index-BH7NyaQ9.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BgDj32ti.css">
 
     </head>
     <body>
-        <div id="app">
-        </div>
+            <div id="root"></div>
     </body>
 </html> -->
